@@ -1,9 +1,10 @@
 # Flutter Check (flutter/) on a macOS runner with the Flutter SDK's stable channel, kept as the run's artifact: on a
-# push that changes it, and by hand.
+# push to a branch that changes it, and by hand. (A tag v<n> builds it in build.yml, for the release.)
 name: flutter
 on:
   workflow_dispatch:
   push:
+    branches: ['**']
     paths:
       - 'flutter/**'
       - '.github/workflows/flutter.yml'

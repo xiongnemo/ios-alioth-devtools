@@ -1,5 +1,5 @@
 # Both tools on a macOS runner (Xcode), kept as the run's artifacts: on every push, and by hand.
-# A tag v<n> (v1) also publishes them on the Releases page.
+# A tag v<n> (v1) also builds Flutter Check and publishes all three on the Releases page.
 name: build
 on:
   workflow_dispatch:
@@ -31,9 +31,25 @@ jobs:
           path: |
             build/metal/*.metallib
             build/metal/*.ll
+  # (Flutter Check for a release only: pushes that change flutter/ build it in flutter.yml, which skips tags)
+  fluttercheck:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Flutter SDK (stable)
+        run: |
+          git clone --depth 1 -b stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter precache --ios
+      - run: bash flutter/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fluttercheck
+          path: build/flutter/FlutterCheck.ipa
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [debugserver, metal]
+    needs: [debugserver, metal, fluttercheck]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -43,5 +59,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" out/debugserver/* out/metal/*.metallib --title "$GITHUB_REF_NAME" \
-            --notes "debugserver (LLVM, Apache-2.0 WITH LLVM-exception) for iOS arm64, signed ad hoc; the test shaders as .metallib. Built by this repository's workflow from source."
+          ls -lR out
+          files="out/debugserver/* out/metal/*.metallib out/fluttercheck/FlutterCheck.ipa"
+          # (a release that is there already -- the tag pushed again -- gets the new files in place of the old ones)
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" $files --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" $files --title "$GITHUB_REF_NAME" \
+              --notes "debugserver (LLVM, Apache-2.0 WITH LLVM-exception) for iOS arm64, signed ad hoc; the test shaders as .metallib; Flutter Check (FlutterCheck.ipa, signed ad hoc, not by Apple: for the Redmi K40 / POCO F3 iOS port, https://github.com/xiongnemo/hakios-alioth). Built by this repository's workflows from source."
+          fi
