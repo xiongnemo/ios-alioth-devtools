@@ -11,6 +11,7 @@ artifacts), and a tag `v<n>` publishes them on [Releases](https://github.com/xio
 | [debugserver](#debugserver): LLVM's debugserver for iOS arm64 | `debugserver-<llvm version>-ios-arm64.tar.gz` |
 | [Metal test shaders](#metal-test-shaders), compiled by Apple's Metal compiler | `alioth-tests.metallib` |
 | [Flutter Check](#flutter-check): a Flutter app that checks Flutter's renderer on the device | `FlutterCheck.ipa` |
+| [LocalSend](#localsend) built from its source for the port: files over the same Wi-Fi | `LocalSend-<version>.ipa` (release `localsend-<version>`) |
 
 ## debugserver
 
@@ -87,6 +88,18 @@ then `done`):
 Install `FlutterCheck.ipa` on the port like any other IPA: in the `apps` folder of the package the kit's `assemble`
 made (installed at every boot), or with the **IPA Installer** app on the phone. It is signed ad hoc, not by Apple.
 
+## LocalSend
+
+`localsend.yml` (by hand: Actions, localsend, Run workflow) builds [LocalSend](https://github.com/localsend/localsend),
+the open-source app for sending files between devices on the same Wi-Fi, from its source at a pinned tag (input
+`tag`, `v1.19.0`) with the Flutter version its `.fvmrc` names. AirDrop cannot work on the port (no AWDL on its
+Qualcomm Wi-Fi), and LocalSend's releases have no IPA (on iOS it is App Store only). `localsend/build.sh` takes the
+in-app purchases out with LocalSend's own `remove_proprietary_dependencies.sh` (no App Store on the port) and signs the
+app ad hoc with LocalSend's own entitlements without push (`aps-environment`): multicast, the app group and the share
+extension stay. It adds the application identifier and keychain group the port's installer gives apps (team
+`HAKIOSSIDE`, made up). With `publish` the run puts `LocalSend-<version>.ipa` and `LocalSend-LICENSE.txt` on the
+Releases page as `localsend-<version>`. This is not an official LocalSend build, and it is for the port, not for iPhones.
+
 ## Build
 
 These are the scripts GitHub Actions runs on macOS; they need Xcode:
@@ -97,13 +110,18 @@ bash metal/build.sh            # build/metal/  (from Xcode 26 the Metal compiler
                                #  the script runs xcodebuild -downloadComponent MetalToolchain)
 bash flutter/build.sh          # build/flutter/  (flutter on the PATH; flutter create makes the iOS project around
                                #  the Dart code and the shader)
+bash localsend/build.sh SRC    # build/localsend/  (SRC: a checkout of a LocalSend tag; flutter of its .fvmrc,
+                               #  rustup and GNU sed on the PATH)
 ```
 
 `build.yml` builds debugserver and the shaders on every push; `flutter.yml` builds Flutter Check (Flutter's stable
-channel) on pushes that change `flutter/`. A tag `v<n>` builds all three and publishes them.
+channel) on pushes that change `flutter/`. A tag `v<n>` builds all three and publishes them. `localsend.yml` runs
+only by hand.
 
 ## Licence
 
 This repository's scripts, shaders and Dart code: MIT (`LICENSE`). The debugserver built here is LLVM's code, under
 LLVM's Apache-2.0 WITH LLVM-exception (`LICENSE.TXT` is in the tarball). `FlutterCheck.ipa` holds Flutter's engine
-and framework, under Flutter's BSD-3-Clause licence and the notices it ships.
+and framework, under Flutter's BSD-3-Clause licence and the notices it ships. `LocalSend-<version>.ipa` is
+LocalSend's code under its Apache-2.0 licence (`LocalSend-LICENSE.txt`, also inside the app as `LICENSE-LocalSend.txt`),
+copyright Tien Do Nam, changed only as said above, with Flutter's engine and framework as in Flutter Check.

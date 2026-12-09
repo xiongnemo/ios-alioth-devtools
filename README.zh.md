@@ -11,6 +11,7 @@
 | [debugserver](#debugserver)：LLVM 的 debugserver，iOS arm64 | `debugserver-<LLVM 版本>-ios-arm64.tar.gz` |
 | [Metal 测试着色器](#metal-测试着色器)，用苹果的 Metal 编译器编 | `alioth-tests.metallib` |
 | [Flutter Check](#flutter-check)：在设备上检查 Flutter 渲染器的 Flutter App | `FlutterCheck.ipa` |
+| [LocalSend](#localsend)：为移植从源码编译，同一 Wi-Fi 下传文件 | `LocalSend-<版本>.ipa`（发布 `localsend-<版本>`） |
 
 ## debugserver
 
@@ -74,6 +75,16 @@ iPhone 上只剩 Impeller 走 Metal 这一条路（没有 OpenGL 后端，拿不
 在移植上像别的 IPA 一样装 `FlutterCheck.ipa`：放进 kit 的 `assemble` 生成的包里的 `apps` 文件夹（每次启动都会装上），
 或者用手机上的「IPA 安装」（IPA Installer）App。它是 ad hoc 签名，没有苹果签名。
 
+## LocalSend
+
+`localsend.yml`（手动运行：Actions → localsend → Run workflow）从源码编译 [LocalSend](https://github.com/localsend/localsend)，
+一个在同一 Wi-Fi 下的设备之间传文件的开源 App：用固定的标签（输入 `tag`，`v1.19.0`），Flutter 用它 `.fvmrc` 里写的版本。
+移植上做不了 AirDrop（它的高通 Wi-Fi 没有 AWDL），而 LocalSend 的发布里没有 IPA（iOS 版只在 App Store）。
+`localsend/build.sh` 用 LocalSend 自己的 `remove_proprietary_dependencies.sh` 去掉应用内购买（移植上没有 App Store），
+签名用 LocalSend 自己的权限（entitlements），只去掉推送（`aps-environment`）：组播、App Group 和分享扩展都留着；另外加上移植的
+安装程序给 App 的应用标识和钥匙串组（团队 `HAKIOSSIDE`，编的）。勾上 `publish` 时，这次运行把 `LocalSend-<版本>.ipa` 和
+`LocalSend-LICENSE.txt` 发到 Releases，名为 `localsend-<版本>`。这不是 LocalSend 官方的构建，只给移植用，不是给 iPhone 的。
+
 ## 编译
 
 下面就是 GitHub Actions 在 macOS 上跑的脚本，要有 Xcode：
@@ -84,13 +95,16 @@ bash metal/build.sh            # build/metal/（Xcode 26 起 Metal 编译器要�
                                #  脚本会自己调 xcodebuild -downloadComponent MetalToolchain）
 bash flutter/build.sh          # build/flutter/（要 PATH 里有 flutter；flutter create 生成 iOS 工程外壳，
                                #  再换上这里的 Dart 代码和着色器）
+bash localsend/build.sh SRC    # build/localsend/（SRC：LocalSend 某个标签的源码；PATH 里要有它 .fvmrc 写的 flutter、
+                               #  rustup 和 GNU sed）
 ```
 
 `build.yml` 每次推送都编 debugserver 和着色器；`flutter.yml` 在改了 `flutter/` 的推送上用 Flutter stable 编 Flutter Check。
-打 `v<n>` 标签时三样都编，一起发布。
+打 `v<n>` 标签时三样都编，一起发布。`localsend.yml` 只手动运行。
 
 ## 许可
 
 本仓库的脚本、着色器和 Dart 代码：MIT（`LICENSE`）。编出来的 debugserver 是 LLVM 的代码，按 LLVM 的 Apache-2.0 WITH
 LLVM-exception（压缩包里带 `LICENSE.TXT`）。`FlutterCheck.ipa` 里有 Flutter 的引擎和框架，按 Flutter 的 BSD-3-Clause
-许可和它自带的声明。
+许可和它自带的声明。`LocalSend-<版本>.ipa` 是 LocalSend 的代码，按它的 Apache-2.0 许可（`LocalSend-LICENSE.txt`，App 里也有一份
+`LICENSE-LocalSend.txt`），版权归 Tien Do Nam，只做了上面说的改动；Flutter 的引擎和框架同 Flutter Check。

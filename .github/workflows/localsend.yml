@@ -1,0 +1,63 @@
+# LocalSend (https://github.com/localsend/localsend, Apache-2.0: files between the devices on the same Wi-Fi) built from
+# its source at a pinned tag for the K40 port, by hand only (localsend/build.sh says what differs from LocalSend's own
+# build). The Flutter SDK is the version the tag's .fvmrc names. Kept as the run's artifact; with `publish` also on the
+# Releases page as localsend-<version>, not marked latest (the v<n> release stays the latest). Not an official build.
+name: localsend
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: LocalSend tag to build
+        default: v1.19.0
+      publish:
+        description: Also publish it on the Releases page (localsend-<version>)
+        type: boolean
+        default: false
+permissions:
+  contents: write
+jobs:
+  localsend:
+    runs-on: macos-latest
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: localsend/localsend
+          ref: ${{ inputs.tag }}
+          path: build/localsend-src
+      - name: Flutter SDK (the version LocalSend's .fvmrc names)
+        run: |
+          v=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["flutter"])' build/localsend-src/.fvmrc)
+          git clone --depth 1 -b "$v" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: brew install gnu-sed
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+      - run: flutter precache --ios
+      - run: bash localsend/build.sh build/localsend-src
+      - uses: actions/upload-artifact@v4
+        with:
+          name: localsend
+          path: build/localsend/
+      - name: Publish (localsend-<version>, not latest)
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ipa=$(ls build/localsend/LocalSend-*.ipa)
+          ver=$(basename "$ipa" .ipa); ver=${ver#LocalSend-}
+          rel=localsend-$ver
+          files="$ipa build/localsend/LocalSend-LICENSE.txt"
+          notes="LocalSend $TAG (https://github.com/localsend/localsend), built from its source by this repository's localsend workflow for the Redmi K40 / POCO F3 iOS port (https://github.com/xiongnemo/hakios-alioth). Unofficial: not made or signed by LocalSend's authors, signed ad hoc (not by Apple), for that port, not for iPhones.
+
+          LocalSend is under the Apache License 2.0 (LocalSend-LICENSE.txt, also inside the app as LICENSE-LocalSend.txt), copyright Tien Do Nam. Changed from LocalSend's own iOS build: the in-app purchases (donations through the App Store) are removed with LocalSend's own support/scripts/remove_proprietary_dependencies.sh, and the push entitlement (aps-environment) is left out; the app keeps its multicast entitlement, its app group and its share extension. The app holds Flutter's engine and framework, under Flutter's BSD-3-Clause licence and the notices it ships."
+          # (a release that is there already -- the same version built again -- gets the new files in place of the old)
+          if gh release view "$rel" > /dev/null 2>&1; then
+            gh release upload "$rel" $files --clobber
+          else
+            gh release create "$rel" $files --title "LocalSend $ver (unofficial build for the K40 port)" \
+              --notes "$notes" --latest=false --target "$GITHUB_SHA"
+          fi

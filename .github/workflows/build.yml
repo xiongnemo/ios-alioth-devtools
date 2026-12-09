@@ -4,10 +4,12 @@ name: build
 on:
   workflow_dispatch:
   push:
-    # (Flutter Check has its own workflow, flutter.yml)
+    # (Flutter Check has its own workflow, flutter.yml; LocalSend too, localsend.yml, by hand)
     paths-ignore:
       - 'flutter/**'
       - '.github/workflows/flutter.yml'
+      - 'localsend/**'
+      - '.github/workflows/localsend.yml'
 permissions:
   contents: write
 jobs:
